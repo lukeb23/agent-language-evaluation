@@ -6,6 +6,7 @@ from dotenv import load_dotenv
 from setup_tasks import ROOT
 
 MODEL = "gpt-5.6-luna"
+AZURE_API_VERSION = "2024-10-21"
 IMAGE = "language-trial:local"
 
 

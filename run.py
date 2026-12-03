@@ -9,15 +9,17 @@ from decimal import Decimal, InvalidOperation
 
 import lifecycle as state
 from agent import Trace, mock_client, now, openai_client, run_loop
-from config import MODEL, Settings
+from config import AZURE_API_VERSION, MODEL, Settings
 from sandbox import IsolationError, Sandbox
 from setup_tasks import LANGUAGES, ROOT, TASKS, sha, verify_inputs
 
 
-def rates():
+def rates(endpoint=None):
     names = ("input", "cached_input", "output")
     raw = {n: os.getenv("USD_PER_M_" + n.upper()) for n in names}
     if not any(raw.values()):
+        if endpoint is not None:
+            return None
         return dict(input="0.20", cached_input="0.02", output="1.20", cache_write="0.25",
                     source="OpenAI standard pricing, verified 2026-12-03",
                     url="https://developers.openai.com/api/docs/models/gpt-5.6-luna")
@@ -35,6 +37,8 @@ def launch(task, language, mock):
         if previous:
             raise ValueError(f"Reset the active run first: {previous}")
         settings = Settings.load()
+        endpoint = os.getenv("OPENAI_ENDPOINT")
+        api_version = os.getenv("OPENAI_API_VERSION", AZURE_API_VERSION)
         source = ROOT / "tasks" / task
         prompt = (source / "prompts" / f"{language}.txt").read_bytes()
         text = prompt.decode("utf-8")
@@ -44,12 +48,15 @@ def launch(task, language, mock):
         model = "offline-mock" if mock else os.getenv("OPENAI_MODEL", "")
         if not mock and (model != MODEL or not os.getenv("OPENAI_API_KEY")):
             raise ValueError(f"Configure OPENAI_API_KEY and OPENAI_MODEL={MODEL} in .env")
-        request = mock_client if mock else openai_client(model, settings)
+        request = mock_client if mock else openai_client(
+            model, settings, endpoint=endpoint, api_version=api_version)
         run_id = uuid.uuid4().hex
         box = Sandbox(run_id, settings)
         folder, workspace = state.paths(run_id)
         meta = dict(run_id=run_id, task=task, language=language, model=model, mock=mock,
-                    settings=asdict(settings), rates=rates(), fixture_hashes=hashes,
+                    endpoint=endpoint if not mock else None,
+                    api_version=api_version if endpoint and not mock else None,
+                    settings=asdict(settings), rates=rates(endpoint), fixture_hashes=hashes,
                     prompt_sha256=sha(prompt), created=now(), phase="running", termination="pending",
                     valid=True)
         folder.mkdir(mode=0o700)

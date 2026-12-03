@@ -1,4 +1,5 @@
 import json
+import os
 import tempfile
 import unittest
 from dataclasses import replace
@@ -73,3 +74,30 @@ class LoopTests(unittest.TestCase):
             self.assertEqual((reply["content"], reason, model), ("done", "stop", MODEL))
             self.assertEqual(usage["completion_tokens_details"]["reasoning_tokens"], 3)
             self.assertIsNone(usage["prompt_tokens_details"])
+
+    def test_unc_gateway_from_dotenv(self):
+        import httpx
+        from agent import openai_client
+        from config import MODEL
+        from run import rates
+
+        gateway = "https://azureaiapi.cloud.unc.edu"
+        def endpoint(request):
+            self.assertEqual(str(request.url),
+                             f"{gateway}/openai/deployments/{MODEL}/chat/completions?api-version=2024-10-21")
+            self.assertEqual(request.headers["api-key"], "offline")
+            self.assertEqual(json.loads(request.content)["model"], MODEL)
+            return httpx.Response(200, json={
+                "id": "offline", "object": "chat.completion", "created": 1, "model": MODEL,
+                "choices": [{"index": 0, "finish_reason": "stop",
+                             "message": {"role": "assistant", "content": "done"}}]})
+
+        with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ, clear=True):
+            (Path(tmp) / ".env").write_text(f"OPENAI_ENDPOINT='{gateway}'\nOPENAI_API_KEY=offline\n")
+            with patch("config.ROOT", Path(tmp)):
+                settings = Settings.load()
+            with httpx.Client(transport=httpx.MockTransport(endpoint)) as transport:
+                with patch("agent.DefaultHttpxClient", return_value=transport):
+                    request = openai_client(MODEL, settings, endpoint=os.environ["OPENAI_ENDPOINT"])
+                    self.assertEqual(request([{"role": "user", "content": "test"}], 1)[1], "stop")
+            self.assertIsNone(rates(gateway))
