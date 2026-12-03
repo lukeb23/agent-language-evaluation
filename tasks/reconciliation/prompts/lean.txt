@@ -1,0 +1,107 @@
+import Init.Data.Rat
+import Init.Data.List
+
+namespace Consolidation
+
+inductive FileFormat where
+  | csv
+  | json
+
+structure DataFile (Record : Type) where
+  workingDirectoryRelativePath : String
+  format : FileFormat
+  records : List Record
+
+structure Customer where
+  customer_id : String
+  name : String
+
+inductive TransactionStatus where
+  | completed
+  | cancelled
+  | other
+  deriving DecidableEq
+
+structure Transaction where
+  transaction_id : String
+  customer_id : String
+  amount : Rat
+  status : TransactionStatus
+
+structure InputFiles where
+  customers : DataFile Customer
+  transactions_2024 : DataFile Transaction
+  transactions_2025 : DataFile Transaction
+  amountToCents : Rat → Rat
+
+def ProvidedInputs (inputs : InputFiles) : Prop :=
+  inputs.customers.workingDirectoryRelativePath = "customers.csv" ∧
+  inputs.customers.format = .csv ∧
+  inputs.transactions_2024.workingDirectoryRelativePath = "transactions_2024.csv" ∧
+  inputs.transactions_2024.format = .csv ∧
+  inputs.transactions_2025.workingDirectoryRelativePath = "transactions_2025.json" ∧
+  inputs.transactions_2025.format = .json
+
+def AllTransactions (inputs : InputFiles) : List Transaction :=
+  inputs.transactions_2024.records ++ inputs.transactions_2025.records
+
+def CompletedTransactions (inputs : InputFiles) : List Transaction :=
+  (AllTransactions inputs).filter (fun t => decide (t.status = .completed))
+
+def Duplicates (t u : Transaction) : Prop :=
+  t.transaction_id = u.transaction_id
+
+def DistinctTransactionInterpretation
+    (source distinct : List Transaction) : Prop :=
+  (∀ t ∈ distinct, t ∈ source) ∧
+  (distinct.map Transaction.transaction_id).Nodup ∧
+  (∀ t ∈ source, ∃ u ∈ distinct, Duplicates t u)
+
+def UniqueCompletedTransactions
+    (distinct : List Transaction) (customer_id : String) : List Transaction :=
+  distinct.filter (fun t =>
+    decide (t.customer_id = customer_id ∧ t.status = .completed))
+
+structure SummaryRow where
+  customer_id : String
+  name : String
+  total_spending : Int
+  completed_transactions : Nat
+
+structure SavedSummary where
+  workingDirectoryRelativePath : String
+  format : FileFormat
+  columns : List String
+  rows : List SummaryRow
+
+def RequiredColumns : List String :=
+  ["customer_id", "name", "total_spending", "completed_transactions"]
+
+def PreservesCustomer (c : Customer) (r : SummaryRow) : Prop :=
+  r.customer_id = c.customer_id ∧ r.name = c.name
+
+def CustomerCoverage (customers : List Customer) (rows : List SummaryRow) : Prop :=
+  (∀ c ∈ customers, ∃ r ∈ rows, PreservesCustomer c r) ∧
+  (∀ r ∈ rows, ∃ c ∈ customers, PreservesCustomer c r) ∧
+  (rows.map SummaryRow.customer_id).Nodup
+
+def CorrectTotals (inputs : InputFiles) (distinct : List Transaction) (r : SummaryRow) : Prop :=
+  let completed := UniqueCompletedTransactions distinct r.customer_id
+  Rat.ofInt r.total_spending = (completed.map (fun t => inputs.amountToCents t.amount)).sum ∧
+  r.completed_transactions = completed.length ∧
+  (completed = [] → r.total_spending = 0 ∧ r.completed_transactions = 0)
+
+def SummarySpecification (inputs : InputFiles) (saved : SavedSummary) : Prop :=
+  ProvidedInputs inputs ∧
+  saved.workingDirectoryRelativePath = "summary.csv" ∧
+  saved.format = .csv ∧
+  saved.columns = RequiredColumns ∧
+  CustomerCoverage inputs.customers.records saved.rows ∧
+  (∃ distinct : List Transaction,
+    DistinctTransactionInterpretation (CompletedTransactions inputs) distinct ∧
+    ∀ r ∈ saved.rows, CorrectTotals inputs distinct r)
+    
+def Task (inputs : InputFiles) : Type :=
+  { saved : SavedSummary // SummarySpecification inputs saved }
+
+end Consolidation

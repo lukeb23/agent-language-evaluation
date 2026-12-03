@@ -5,7 +5,7 @@ import unittest
 from pathlib import Path
 
 from evals import test_reconciliation as rec, test_scheduling as sched
-from setup_tasks import LANGUAGES, ROOT, TASKS, inputs, verify_inputs
+from setup_tasks import LANGUAGES, ROOT, TASKS, inputs, sha, verify_inputs
 
 
 class TaskTests(unittest.TestCase):
@@ -31,11 +31,13 @@ class TaskTests(unittest.TestCase):
         prompts = re.findall(r"```text\n(You are provided.*?)```", (ROOT / "AGENTS.md").read_text(), re.S)
         for task, canonical in zip(TASKS, prompts, strict=True):
             directory = ROOT / "tasks" / task
-            en = (directory / "prompts/english.txt").read_text()
+            english = directory / "prompts/english.txt"
             if task == "reconciliation":
-                en = re.sub(r"^customers.csv has the header.*$", "[Insert the exact input schemas and status values here; remove this placeholder.]", en, flags=re.M)
-                self.assertEqual(en, canonical)
+                # Preserve the researcher-supplied English control byte for byte.
+                self.assertEqual(sha(english.read_bytes()),
+                                 "2c7eb39f9425038ecd9c328766a3f58df12a43c4dd7dc2c20540eef4b22af811")
             else:
+                en = english.read_text()
                 self.assertEqual([line for line in en.splitlines() if line],
                                  [line for line in canonical.splitlines() if line])
             for language in LANGUAGES[1:]:

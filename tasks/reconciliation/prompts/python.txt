@@ -1,0 +1,78 @@
+SPECIFICATION = {
+    "working_directory": ".",
+    "inputs": {
+        "customers": {
+            "filename": "customers.csv",
+            "format": "csv",
+            "fields": ["customer_id", "name"],
+        },
+        "transactions": [
+            {"filename": "transactions_2024.csv", "format": "csv", "year": 2024},
+            {"filename": "transactions_2025.json", "format": "json", "year": 2025},
+        ],
+    },
+    "transaction_constraints": {
+        "source_scope": "all_transaction_files",
+        "status": {
+            "include": ["completed"],
+            "exclude": ["cancelled"],
+        },
+        "uniqueness": {
+            "key": "transaction_id",
+            "scope": "global",
+            "max_count_per_completed_transaction_id": 1,
+            "within_file_duplicates": "exclude",
+            "cross_file_duplicates": "exclude",
+        },
+    },
+    "output": {
+        "filename": "summary.csv",
+        "directory": ".",
+        "format": "csv",
+        "header": True,
+        "column_order": [
+            "customer_id",
+            "name",
+            "total_spending",
+            "completed_transactions",
+        ],
+        "rows": {
+            "source": "customers",
+            "key": "customer_id",
+            "coverage": "all",
+            "rows_per_customer": 1,
+            "include_unmatched_customers": True,
+            "order": "unrestricted",
+        },
+        "columns": {
+            "customer_id": {
+                "source": "customers.customer_id",
+                "preserve_original": True,
+            },
+            "name": {
+                "source": "customers.name",
+                "preserve_original": True,
+            },
+            "total_spending": {
+                "aggregation": "sum",
+                "measure": "transaction_amount",
+                "group_by": "customer_id",
+                "transaction_status": "completed",
+                "distinct_by": "transaction_id",
+                "distinct_scope": "global",
+                "unit": "cent",
+                "type": "integer",
+                "default": 0,
+            },
+            "completed_transactions": {
+                "aggregation": "count_distinct",
+                "measure": "transaction_id",
+                "group_by": "customer_id",
+                "transaction_status": "completed",
+                "distinct_scope": "global",
+                "type": "integer",
+                "default": 0,
+            },
+        },
+    },
+}
