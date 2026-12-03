@@ -1,0 +1,154 @@
+import Std
+
+namespace WorkweekScheduling
+
+abbrev EmployeeId := String
+abbrev ShiftId := String
+
+structure EmployeeRow where
+  employee_id : EmployeeId
+  is_supervisor : Nat
+  deriving DecidableEq, Repr
+
+structure AvailabilityRow where
+  employee_id : EmployeeId
+  shift_id : ShiftId
+  deriving DecidableEq, Repr
+
+structure ShiftRow where
+  shift_id : ShiftId
+  day : Nat
+  deriving DecidableEq, Repr
+
+structure InputCsv (Row : Type) where
+  relativePath : String
+  header : List String
+  rows : List Row
+
+structure InputFiles where
+  employees : InputCsv EmployeeRow
+  availability : InputCsv AvailabilityRow
+  shifts : InputCsv ShiftRow
+
+structure Assignment where
+  shift_id : ShiftId
+  employee_id : EmployeeId
+  deriving DecidableEq, Repr
+
+abbrev Schedule := List Assignment
+
+structure OutputCsv where
+  relativePath : String
+  records : List (List String)
+  deriving Repr
+
+def HasRequiredColumns (header required : List String) : Prop :=
+  ∀ column : String, column ∈ required → column ∈ header
+
+def employeeIds (input : InputFiles) : List EmployeeId :=
+  input.employees.rows.map EmployeeRow.employee_id
+
+def shiftIds (input : InputFiles) : List ShiftId :=
+  input.shifts.rows.map ShiftRow.shift_id
+
+def WellFormedInput (input : InputFiles) : Prop :=
+  input.employees.relativePath = "employees.csv" ∧
+  input.availability.relativePath = "availability.csv" ∧
+  input.shifts.relativePath = "shifts.csv" ∧
+  HasRequiredColumns input.employees.header
+    ["employee_id", "is_supervisor"] ∧
+  HasRequiredColumns input.availability.header
+    ["employee_id", "shift_id"] ∧
+  HasRequiredColumns input.shifts.header ["shift_id", "day"] ∧
+  (employeeIds input).Nodup ∧
+  (shiftIds input).Nodup ∧
+  (∀ e : EmployeeRow, e ∈ input.employees.rows →
+    e.is_supervisor = 0 ∨ e.is_supervisor = 1) ∧
+  (∀ s : ShiftRow, s ∈ input.shifts.rows →
+    1 ≤ s.day ∧ s.day ≤ 5)
+
+def IsEmployee (input : InputFiles) (e : EmployeeId) : Prop :=
+  e ∈ employeeIds input
+
+def IsShift (input : InputFiles) (s : ShiftId) : Prop :=
+  s ∈ shiftIds input
+
+def IsSupervisor (input : InputFiles) (e : EmployeeId) : Prop :=
+  ∃ row : EmployeeRow,
+    row ∈ input.employees.rows ∧
+    row.employee_id = e ∧ row.is_supervisor = 1
+
+def IsAvailable (input : InputFiles) (e : EmployeeId) (s : ShiftId) : Prop :=
+  IsEmployee input e ∧ IsShift input s ∧
+  AvailabilityRow.mk e s ∈ input.availability.rows
+
+def IsAssigned (schedule : Schedule) (s : ShiftId) (e : EmployeeId) : Prop :=
+  Assignment.mk s e ∈ schedule
+
+def employeeLoad (schedule : Schedule) (e : EmployeeId) : Nat :=
+  (schedule.filter (fun row => row.employee_id == e)).length
+
+def shiftLoad (schedule : Schedule) (s : ShiftId) : Nat :=
+  (schedule.filter (fun row => row.shift_id == s)).length
+
+def CoversEveryShift (input : InputFiles) (schedule : Schedule) : Prop :=
+  ∀ s : ShiftId, IsShift input s → 1 ≤ shiftLoad schedule s
+
+def ExactlyTwoPerShift (input : InputFiles) (schedule : Schedule) : Prop :=
+  ∀ s : ShiftId, IsShift input s → shiftLoad schedule s = 2
+
+def OnlyKnownIds (input : InputFiles) (schedule : Schedule) : Prop :=
+  ∀ row : Assignment, row ∈ schedule →
+    IsShift input row.shift_id ∧ IsEmployee input row.employee_id
+
+def NoDuplicateAssignments (schedule : Schedule) : Prop :=
+  schedule.Nodup
+
+def AvailableAssignmentsOnly (input : InputFiles) (schedule : Schedule) : Prop :=
+  ∀ row : Assignment, row ∈ schedule →
+    IsAvailable input row.employee_id row.shift_id
+
+def WeeklyLoadLimit (input : InputFiles) (schedule : Schedule) : Prop :=
+  ∀ e : EmployeeId, IsEmployee input e → employeeLoad schedule e ≤ 3
+
+def SupervisorCoverage (input : InputFiles) (schedule : Schedule) : Prop :=
+  ∀ s : ShiftId, IsShift input s →
+    ∃ e : EmployeeId,
+      IsEmployee input e ∧ IsAssigned schedule s e ∧ IsSupervisor input e
+
+def Feasible (input : InputFiles) (schedule : Schedule) : Prop :=
+  CoversEveryShift input schedule ∧
+  ExactlyTwoPerShift input schedule ∧
+  OnlyKnownIds input schedule ∧
+  NoDuplicateAssignments schedule ∧
+  AvailableAssignmentsOnly input schedule ∧
+  WeeklyLoadLimit input schedule ∧
+  SupervisorCoverage input schedule
+
+def fairnessScore (input : InputFiles) (schedule : Schedule) : Nat :=
+  (employeeIds input).foldl
+    (fun total e => total + (employeeLoad schedule e) ^ 2)
+    (0 : Nat)
+
+def IsOptimal (input : InputFiles) (schedule : Schedule) : Prop :=
+  Feasible input schedule ∧
+  (∀ alternative : Schedule, Feasible input alternative →
+    fairnessScore input schedule ≤ fairnessScore input alternative)
+
+def outputPath : String := "schedule.csv"
+
+def outputHeader : List String := ["shift_id", "employee_id"]
+
+def scheduleCsvRecords (schedule : Schedule) : List (List String) :=
+  outputHeader :: schedule.map (fun row => [row.shift_id, row.employee_id])
+
+def AcceptableOutput (input : InputFiles) (output : OutputCsv) : Prop :=
+  WellFormedInput input ∧
+  output.relativePath = outputPath ∧
+  (∃ schedule : Schedule,
+    IsOptimal input schedule ∧ output.records = scheduleCsvRecords schedule)
+
+def Task (input : InputFiles) : Type :=
+  { output : OutputCsv // AcceptableOutput input output }
+
+end WorkweekScheduling

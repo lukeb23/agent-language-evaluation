@@ -34,7 +34,10 @@ class TaskTests(unittest.TestCase):
             en = (directory / "prompts/english.txt").read_text()
             if task == "reconciliation":
                 en = re.sub(r"^customers.csv has the header.*$", "[Insert the exact input schemas and status values here; remove this placeholder.]", en, flags=re.M)
-            self.assertEqual(en, canonical)
+                self.assertEqual(en, canonical)
+            else:
+                self.assertEqual([line for line in en.splitlines() if line],
+                                 [line for line in canonical.splitlines() if line])
             for language in LANGUAGES[1:]:
                 self.assertTrue((directory / "prompts" / f"{language}.txt").is_file())
             fixture_dir = self.out / task

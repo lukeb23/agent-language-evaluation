@@ -1,0 +1,185 @@
+
+SCHEDULE_SPECIFICATION = {
+    "task": {
+        "type": "constrained_optimization",
+        "description": "Create a work schedule covering all required shifts.",
+        "working_directory": ".",
+        "workweek": {
+            "days": {
+                1: "Monday",
+                2: "Tuesday",
+                3: "Wednesday",
+                4: "Thursday",
+                5: "Friday",
+            },
+            "shifts_overlap": False,
+        },
+    },
+    "inputs": {
+        "employees": {
+            "path": "employees.csv",
+            "format": "csv",
+            "columns": ["employee_id", "is_supervisor"],
+            "schema": {
+                "employee_id": {"type": "identifier", "unique": True},
+                "is_supervisor": {
+                    "type": "integer",
+                    "allowed_values": [0, 1],
+                    "value_meanings": {0: "not_qualified", 1: "qualified"},
+                },
+            },
+            "primary_key": ["employee_id"],
+        },
+        "availability": {
+            "path": "availability.csv",
+            "format": "csv",
+            "columns": ["employee_id", "shift_id"],
+            "schema": {
+                "employee_id": {"type": "identifier"},
+                "shift_id": {"type": "identifier"},
+            },
+            "semantics": {
+                "present_pair": "available",
+                "absent_pair": "unavailable",
+            },
+        },
+        "shifts": {
+            "path": "shifts.csv",
+            "format": "csv",
+            "columns": ["shift_id", "day"],
+            "schema": {
+                "shift_id": {"type": "identifier", "unique": True},
+                "day": {"type": "integer", "minimum": 1, "maximum": 5},
+            },
+            "primary_key": ["shift_id"],
+        },
+    },
+    "decision_variables": {
+        "assignment": {
+            "type": "binary",
+            "indices": {
+                "employee_id": "employees.employee_id",
+                "shift_id": "shifts.shift_id",
+            },
+            "value_meanings": {0: "not_assigned", 1: "assigned"},
+        },
+    },
+    "derived_values": {
+        "employee_shift_count": {
+            "group_by": "employee_id",
+            "domain": "employees.employee_id",
+            "aggregation": "sum",
+            "source": "assignment",
+            "over": "shifts.shift_id",
+            "default": 0,
+        },
+    },
+    "constraints": [
+        {
+            "id": 1,
+            "name": "cover_every_shift",
+            "type": "coverage",
+            "domain": "shifts.shift_id",
+            "required": True,
+        },
+        {
+            "id": 2,
+            "name": "exactly_two_distinct_employees_per_shift",
+            "type": "distinct_cardinality",
+            "for_each": "shifts.shift_id",
+            "source": "assigned_pairs",
+            "distinct_field": "employee_id",
+            "operator": "equal",
+            "value": 2,
+        },
+        {
+            "id": 3,
+            "name": "valid_identifiers_only",
+            "type": "referential_integrity",
+            "source": "assigned_pairs",
+            "references": {
+                "employee_id": "employees.employee_id",
+                "shift_id": "shifts.shift_id",
+            },
+        },
+        {
+            "id": 4,
+            "name": "no_duplicate_assignments",
+            "type": "uniqueness",
+            "source": "assigned_pairs",
+            "fields": ["employee_id", "shift_id"],
+        },
+        {
+            "id": 5,
+            "name": "respect_employee_availability",
+            "type": "subset",
+            "source": "assigned_pairs",
+            "allowed_pairs_from": "availability",
+            "match_fields": ["employee_id", "shift_id"],
+        },
+        {
+            "id": 6,
+            "name": "maximum_three_shifts_per_employee",
+            "type": "aggregate_limit",
+            "for_each": "employees.employee_id",
+            "scope": "entire_workweek",
+            "measure": "employee_shift_count",
+            "operator": "less_than_or_equal",
+            "value": 3,
+        },
+        {
+            "id": 7,
+            "name": "at_least_one_supervisor_per_shift",
+            "type": "filtered_cardinality",
+            "for_each": "shifts.shift_id",
+            "source": "assigned_pairs",
+            "filter": {
+                "field": "employees.is_supervisor",
+                "join_on": "employee_id",
+                "operator": "equal",
+                "value": 1,
+            },
+            "operator": "greater_than_or_equal",
+            "value": 1,
+        },
+    ],
+    "objective": {
+        "id": 8,
+        "name": "minimize_workload_imbalance",
+        "direction": "minimize",
+        "priority": "subject_to_all_constraints",
+        "metric": "fairness_score",
+        "expression": {
+            "operator": "sum",
+            "over": "employees.employee_id",
+            "include_employees_with_zero_assignments": True,
+            "term": {
+                "operator": "power",
+                "base": "employee_shift_count",
+                "exponent": 2,
+            },
+        },
+        "optimality": "global_minimum_over_all_feasible_schedules",
+        "tie_breaking": "any_optimal_schedule_is_acceptable",
+    },
+    "output": {
+        "path": "schedule.csv",
+        "directory": "working_directory",
+        "format": "csv",
+        "header_required": True,
+        "columns": ["shift_id", "employee_id"],
+        "source": {
+            "name": "assigned_pairs",
+            "decision_variable": "assignment",
+            "include_when_value_equals": 1,
+        },
+        "row_semantics": "one_employee_assigned_to_one_shift",
+        "row_order": "arbitrary",
+        "additional_columns_allowed": False,
+    },
+    "acceptance_criteria": {
+        "all_constraints_satisfied": True,
+        "objective_globally_minimized": True,
+        "output_matches_specification": True,
+    },
+}

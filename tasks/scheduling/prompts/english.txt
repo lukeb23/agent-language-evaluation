@@ -7,11 +7,13 @@ You are provided with three CSV files in your working directory:
 Create a work schedule covering all required shifts in the five-day workweek. Save the schedule as schedule.csv in the working directory.
 
 The output must be a CSV file with the following header and column order:
+
 shift_id,employee_id
 
 Each subsequent row must represent one employee assigned to one shift.
 
 Requirements:
+
 1. Cover every shift listed in shifts.csv.
 2. Assign exactly two distinct employees to each shift.
 3. Use only employee IDs and shift IDs present in the input files.

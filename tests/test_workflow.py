@@ -57,6 +57,7 @@ class WorkflowTests(unittest.TestCase):
         return p.stdout + p.stderr
 
     def test_manual_workflow(self):
+        (self.root / "tasks/scheduling/prompts/telugu.txt").write_bytes(b"")
         self.assertIn("Empty prompt", self.command("run.py", "--task", "scheduling", "--language",
                                                   "telugu", "--mock", ok=False))
         started = self.command(*self.run_args)
