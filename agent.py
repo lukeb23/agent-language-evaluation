@@ -60,12 +60,14 @@ def openai_client(model, settings):
     def request(messages, timeout):
         response = client.chat.completions.create(
             model=model, messages=messages, tools=[TOOL], reasoning_effort=settings.reasoning,
-            max_completion_tokens=settings.completion_tokens, store=False, timeout=timeout)
+            max_completion_tokens=settings.completion_tokens, service_tier="default", store=False, timeout=timeout)
         choice = response.choices[0]
         message = choice.message.model_dump(include={"role", "content", "tool_calls", "refusal"},
                                             exclude_none=True)
-        return (message, choice.finish_reason,
-                response.usage.model_dump() if response.usage else None, response.model)
+        usage = response.usage.model_dump() if response.usage else None
+        if usage is not None:
+            usage["service_tier"] = response.service_tier
+        return message, choice.finish_reason, usage, response.model
     return request
 
 

@@ -42,3 +42,34 @@ class LoopTests(unittest.TestCase):
         status, trace = self.exercise(lambda *_: mock_client([{"role": "user"}], 1), tool_calls=1)
         self.assertEqual(status, "tool_call_limit")
         self.assertEqual(sum(e["kind"] == "tool_call" for e in trace), 1)
+
+    def test_sdk_request_and_usage_without_network(self):
+        import httpx
+        from openai import OpenAI
+        from agent import openai_client
+        from config import MODEL
+
+        def endpoint(request):
+            payload = json.loads(request.content)
+            self.assertEqual(payload["model"], MODEL)
+            self.assertEqual(payload["tools"], [TOOL])
+            self.assertEqual(payload["reasoning_effort"], "medium")
+            self.assertEqual(payload["max_completion_tokens"], 4096)
+            self.assertEqual(payload["service_tier"], "default")
+            self.assertIs(payload["store"], False)
+            self.assertEqual(request.url.path, "/v1/chat/completions")
+            return httpx.Response(200, json={
+                "id": "offline", "created": 1, "object": "chat.completion", "model": MODEL,
+                "service_tier": "default", "choices": [{"index": 0, "finish_reason": "stop",
+                    "message": {"role": "assistant", "content": "done"}}],
+                "usage": {"prompt_tokens": 50, "completion_tokens": 7, "total_tokens": 57,
+                          "completion_tokens_details": {"reasoning_tokens": 3}}})
+        with httpx.Client(transport=httpx.MockTransport(endpoint)) as transport:
+            def local_client(**kwargs):
+                return OpenAI(http_client=transport, **kwargs)
+            with patch("agent.OpenAI", side_effect=local_client), patch.dict("os.environ", OPENAI_API_KEY="offline"):
+                reply, reason, usage, model = openai_client(MODEL, Settings())(
+                    [{"role": "user", "content": "test"}], 1)
+            self.assertEqual((reply["content"], reason, model), ("done", "stop", MODEL))
+            self.assertEqual(usage["completion_tokens_details"]["reasoning_tokens"], 3)
+            self.assertIsNone(usage["prompt_tokens_details"])

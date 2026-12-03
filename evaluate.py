@@ -35,7 +35,7 @@ def observations(events):
                                 + sum(e["kind"] == "tool_error" for e in events))
 
 
-def price(tokens, rates):
+def price(tokens, rates, events=()):
     if not rates or any(tokens[k] is None for k in ("input", "output")):
         return None
     regular, cached, output = [Decimal(rates[k]) for k in ("input", "cached_input", "output")]
@@ -43,6 +43,16 @@ def price(tokens, rates):
     if hits is None and regular != cached:
         return None
     cost = tokens["input"] * regular + (hits or 0) * (cached - regular) + tokens["output"] * output
+    if "cache_write" in rates:
+        for event in events:
+            if event["kind"] != "api_response":
+                continue
+            usage = event["usage"]
+            writes = (usage.get("prompt_tokens_details") or {}).get("cache_write_tokens")
+            if (writes is None or usage.get("service_tier") != "default"
+                    or usage["prompt_tokens"] > 272000):
+                return None
+            cost += writes * (Decimal(rates["cache_write"]) - regular)
     return format(cost / 1000000, "f")
 
 
@@ -105,12 +115,13 @@ def main():
             module = {"reconciliation": test_reconciliation, "scheduling": test_scheduling}[meta["task"]]
             checks = module.grade(fixtures, folder / "artifacts")
             with (folder / "trace.jsonl").open(encoding="utf-8") as f:
-                metrics = observations([json.loads(line) for line in f])
+                events = [json.loads(line) for line in f]
+            metrics = observations(events)
             passed = sum(c["passed"] for c in checks)
             report = {k: meta[k] for k in ("run_id", "task", "language", "model", "termination", "mock")}
             report.update(metrics, checks=checks, passed=passed, score=passed / 10,
                           percentage=passed * 10, full_task_success=passed == 10,
-                          cost_usd=price(metrics["tokens"], meta["rates"]), notes="",
+                          cost_usd=price(metrics["tokens"], meta["rates"], events), notes="",
                           evaluation_seconds=time.monotonic() - start)
         if args.notes is not None:
             report["notes"] = args.notes

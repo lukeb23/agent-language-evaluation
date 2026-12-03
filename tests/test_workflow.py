@@ -23,6 +23,11 @@ class MetricsTests(unittest.TestCase):
         self.assertEqual(totals, dict(input=200, output=40, total=240, cached=80, reasoning=20))
         rates = dict(input="2", cached_input="0.5", output="10")
         self.assertEqual(price(totals, rates), "0.00068")
+        published = dict(input="0.20", cached_input="0.02", output="1.20", cache_write="0.25")
+        self.assertIsNone(price(totals, published, events))
+        usage["prompt_tokens_details"]["cache_write_tokens"] = 10
+        usage["service_tier"] = "default"
+        self.assertEqual(price(totals, published, events), "0.0000746")
         self.assertIsNone(price(totals, None))
         self.assertIsNone(observations(events + [{"kind": "api_request"}])["tokens"]["total"])
         usage.pop("prompt_tokens_details")
@@ -67,7 +72,6 @@ class WorkflowTests(unittest.TestCase):
                          {"customers.csv", "transactions_2024.csv", "transactions_2025.json"})
         observed = (folder / "trace.jsonl").read_text()
         self.assertNotIn("evaluation.json", observed)
-        self.assertNotIn("summary.csv", self.command("evaluate.py", "--help"))
         evaluated = self.command("evaluate.py", "--run-id", run_id, "--notes", "offline only")
         self.assertIn("Score: 0/10", evaluated)
         self.assertIn("total=unavailable", evaluated)

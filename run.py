@@ -18,10 +18,12 @@ def rates():
     names = ("input", "cached_input", "output")
     raw = {n: os.getenv("USD_PER_M_" + n.upper()) for n in names}
     if not any(raw.values()):
-        return None
+        return dict(input="0.20", cached_input="0.02", output="1.20", cache_write="0.25",
+                    source="OpenAI standard pricing, verified 2026-12-03",
+                    url="https://developers.openai.com/api/docs/models/gpt-5.6-luna")
     try:
         if all(v and Decimal(v).is_finite() and 0 <= Decimal(v) <= 1000000 for v in raw.values()):
-            return raw
+            return {**raw, "source": "researcher-configured effective rates"}
     except InvalidOperation:
         pass
     raise ValueError("Set all three USD_PER_M rates to nonnegative finite amounts, or leave all blank")
