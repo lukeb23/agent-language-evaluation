@@ -1,0 +1,6 @@
+transaction_id,customer_id,amount_cents,status
+T01,C01,299,completed
+T02,C02,1400,completed
+T03,C03,375,cancelled
+T04,C05,890,completed
+T01,C01,299,completed

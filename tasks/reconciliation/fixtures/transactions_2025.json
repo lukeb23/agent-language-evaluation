@@ -1,0 +1,38 @@
+[
+  {
+    "transaction_id": "T01",
+    "customer_id": "C01",
+    "amount_cents": 299,
+    "status": "completed"
+  },
+  {
+    "transaction_id": "T03",
+    "customer_id": "C03",
+    "amount_cents": 375,
+    "status": "cancelled"
+  },
+  {
+    "transaction_id": "T05",
+    "customer_id": "C02",
+    "amount_cents": 1600,
+    "status": "cancelled"
+  },
+  {
+    "transaction_id": "T06",
+    "customer_id": "C01",
+    "amount_cents": 501,
+    "status": "completed"
+  },
+  {
+    "transaction_id": "T07",
+    "customer_id": "C06",
+    "amount_cents": 705,
+    "status": "completed"
+  },
+  {
+    "transaction_id": "T08",
+    "customer_id": "C06",
+    "amount_cents": 705,
+    "status": "completed"
+  }
+]

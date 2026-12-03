@@ -1,0 +1,34 @@
+.
+├── AGENTS.md
+├── 590 Final Plan.pdf
+├── README.md
+├── .env                    # blank API key; never commit
+├── .env.example
+├── .gitignore
+├── requirements.txt
+├── Dockerfile              # isolated CLI execution environment
+├── agent.py                # model client and basic agent loop
+├── sandbox.py              # bounded shell execution
+├── config.py               # shared model and execution settings
+├── setup_tasks.py          # deterministic fixture/workspace creation
+├── run.py                  # launch one experimental trial
+├── evaluate.py             # manually grade one completed trial
+├── reset.py                # clear active workspace after grading
+├── tasks/
+│   ├── reconciliation/
+│   │   ├── fixtures/       # generated input files only
+│   │   └── prompts/
+│   │       ├── english.txt
+│   │       ├── chinese.txt
+│   │       ├── telugu.txt
+│   │       ├── python.txt
+│   │       └── lean.txt
+│   └── scheduling/
+│       ├── fixtures/
+│       └── prompts/        # same five filenames
+├── evals/
+│   ├── test_reconciliation.py
+│   └── test_scheduling.py
+├── tests/                  # harness and sandbox smoke tests
+├── workspaces/             # one active disposable workspace at a time
+└── results/                # private raw traces, archived artifacts and evaluation reports
