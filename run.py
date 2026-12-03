@@ -71,7 +71,7 @@ def launch(task, language, mock):
             if meta["termination"] in {"sandbox_error", "harness_error"}:
                 meta["valid"] = False
         except KeyboardInterrupt:
-            meta["termination"] = "interrupted"
+            meta.update(termination="interrupted", valid=started)
             trace.write("interrupted")
         except Exception as exc:
             meta.update(termination="setup_error" if not started else "harness_error", valid=False)

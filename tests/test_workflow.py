@@ -129,3 +129,42 @@ class WorkflowTests(unittest.TestCase):
         self.assertFalse(meta["valid"])
         self.assertEqual(meta["termination"], "abandoned")
         self.assertFalse((self.results / "active.json").exists())
+
+    def test_timeout_can_have_correct_output(self):
+        command = """cat > summary.csv <<'CSV'
+customer_id,name,total_spending,completed_transactions
+C01,Ada Lin,800,2
+C02,"Rao, Anil",1400,1
+C03,Zoë Park,0,0
+C04,Devi Das,0,0
+C05,Bo Wu,890,1
+C06,Mira Ali,1410,2
+CSV
+echo damaged > customers.csv
+sleep 10"""
+        message = {"role": "assistant", "tool_calls": [{"id": "offline", "type": "function",
+                   "function": {"name": "run_shell", "arguments": json.dumps({"command": command})}}]}
+        self.env["TRIAL_COMMAND_SECONDS"] = "1"
+        program = ("import run,sys; run.mock_client=lambda *_: (" + repr(message) +
+                   ",'tool_calls',None,'offline-mock'); sys.exit(run.launch('reconciliation','english',True))")
+        self.assertIn("command_timeout", self.command("-c", program, ok=False))
+        run_id = json.loads((self.results / "active.json").read_text())
+        folder = self.results / run_id
+        self.assertEqual((folder / "artifacts/customers.csv").read_text(), "damaged\n")
+        self.assertFalse((folder / "evaluation.json").exists())
+        report = self.command("evaluate.py", "--run-id", run_id)
+        self.assertIn("Termination: command_timeout", report)
+        self.assertIn("Score: 10/10", report)
+        self.command("reset.py", "--run-id", run_id)
+
+    def test_failed_isolation_prevents_model_call_and_grading(self):
+        program = ("import run,sys; from unittest.mock import patch; "
+                   "guard=patch.object(run.Sandbox,'start',side_effect=run.IsolationError('preflight')); "
+                   "guard.start(); sys.exit(run.launch('scheduling','english',True))")
+        self.assertIn("invalid trial", self.command("-c", program, ok=False))
+        run_id = json.loads((self.results / "active.json").read_text())
+        folder = self.results / run_id
+        self.assertNotIn("api_request", (folder / "trace.jsonl").read_text())
+        self.assertIn("Invalid trial", self.command("evaluate.py", "--run-id", run_id, ok=False))
+        self.command("reset.py", "--run-id", run_id, "--abandon")
+        self.assertFalse((self.results / "summary.csv").exists())

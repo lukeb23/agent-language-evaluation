@@ -10,7 +10,9 @@ def records(path):
 
 def output(archive, name, header):
     path = Path(archive) / name
-    exists = not path.is_symlink() and path.is_file()
+    # Preserve Linux workspace filename semantics on case-insensitive hosts.
+    exists = (path.parent.is_dir() and any(p.name == name for p in path.parent.iterdir())
+              and not path.is_symlink() and path.is_file())
     error = ""
     rows = None
     exact = False

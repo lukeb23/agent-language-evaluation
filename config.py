@@ -30,7 +30,8 @@ class Settings:
         load_dotenv(ROOT / ".env")
         values = {}
         for field in fields(cls):
-            raw = os.getenv("TRIAL_" + field.name.upper(), field.default)
+            variable = "TRIAL_SECONDS" if field.name == "trial_seconds" else "TRIAL_" + field.name.upper()
+            raw = os.getenv(variable, field.default)
             if field.type is int:
                 raw = int(raw)
                 minimum = 0 if field.name == "retries" else 1

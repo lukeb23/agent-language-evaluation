@@ -6,7 +6,7 @@ import time
 from contextlib import contextmanager
 from datetime import datetime, timezone
 
-from openai import APIConnectionError, APIError, APIStatusError, OpenAI
+from openai import APIConnectionError, APIError, APIStatusError, APITimeoutError, OpenAI
 
 SYSTEM = ("Your working directory contains the task's input files. Use run_shell to run "
           "commands in this directory and save the requested output here. Give a final "
@@ -121,7 +121,11 @@ def interact(messages, settings, request, shell, trace, deadline, finish):
                 retry = transient and attempt < settings.retries and time.monotonic() < deadline
                 trace.write("api_error", error=type(error).__name__, http_status=status, retry=retry)
                 if not retry:
-                    return finish("trial_timeout" if time.monotonic() >= deadline else "api_error")
+                    if time.monotonic() >= deadline:
+                        return finish("trial_timeout")
+                    if isinstance(error, (RequestDeadline, APITimeoutError)):
+                        return finish("api_timeout")
+                    return finish("api_error")
                 time.sleep(min(0.25, max(0, deadline - time.monotonic())))
         trace.write("api_response", message=message, finish_reason=reason, usage=usage, model=model)
         messages.append(message)

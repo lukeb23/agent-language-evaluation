@@ -53,6 +53,11 @@ class DockerTests(unittest.TestCase):
                 shell(f"test ! -e /{material} && test ! -e /workspace/{material}")
             shell("""python -c "import socket; \
 s=socket.socket(); s.settimeout(1); assert s.connect_ex(('192.0.2.1',80)) != 0" """)
+            scan = box.shell(r"find / -xdev -type f \( -name test_reconciliation.py "
+                             "-o -name test_scheduling.py -o -name setup_tasks.py "
+                             r"-o -name AGENTS.md \) -print 2>/dev/null", 5)
+            self.assertEqual(scan["stdout"], "")
+            self.assertFalse(scan["timed_out"])
             shell("mkfifo pipe")
             quota = box.shell("dd if=/dev/zero of=large bs=1M count=12 2>/dev/null", 5)
             self.assertNotEqual(quota["exit_code"], 0)

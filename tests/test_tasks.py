@@ -47,6 +47,9 @@ class TaskTests(unittest.TestCase):
         for task, filename in zip(TASKS, ("summary.csv", "schedule.csv")):
             self.assertEqual(self.flags(task), [False] * 10)
             path = self.out / filename
+            path.with_name(filename.upper()).write_text("wrong case")
+            self.assertEqual(self.flags(task), [False] * 10)
+            path.with_name(filename.upper()).unlink()
             for bad in (b'\xff', b'a,b\n"unfinished', b'wrong\n'):
                 path.write_bytes(bad)
                 self.assertEqual(self.flags(task), [True] + [False] * 9)

@@ -35,7 +35,7 @@ class LoopTests(unittest.TestCase):
         def failing(*_):
             raise RequestDeadline()
         status, trace = self.exercise(failing)
-        self.assertEqual(status, "api_error")
+        self.assertEqual(status, "api_timeout")
         self.assertEqual([e["retry"] for e in trace if e["kind"] == "api_error"], [True, False])
 
     def test_tool_limit(self):
