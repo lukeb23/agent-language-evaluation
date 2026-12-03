@@ -1,0 +1,110 @@
+"""Run one fresh conversation. Manual evaluation is a separate CLI."""
+import argparse
+import os
+import shutil
+import signal
+import uuid
+from dataclasses import asdict
+from decimal import Decimal, InvalidOperation
+
+import lifecycle as state
+from agent import Trace, mock_client, now, openai_client, run_loop
+from config import MODEL, Settings
+from sandbox import IsolationError, Sandbox
+from setup_tasks import LANGUAGES, ROOT, TASKS, sha, verify_inputs
+
+
+def rates():
+    names = ("input", "cached_input", "output")
+    raw = {n: os.getenv("USD_PER_M_" + n.upper()) for n in names}
+    if not any(raw.values()):
+        return None
+    try:
+        if all(v and Decimal(v).is_finite() and 0 <= Decimal(v) <= 1000000 for v in raw.values()):
+            return raw
+    except InvalidOperation:
+        pass
+    raise ValueError("Set all three USD_PER_M rates to nonnegative finite amounts, or leave all blank")
+
+
+def launch(task, language, mock):
+    with state.lock():
+        previous = state.active_id()
+        if previous:
+            raise ValueError(f"Reset the active run first: {previous}")
+        settings = Settings.load()
+        source = ROOT / "tasks" / task
+        prompt = (source / "prompts" / f"{language}.txt").read_bytes()
+        text = prompt.decode("utf-8")
+        if not text.strip():
+            raise ValueError(f"Empty prompt for {task}/{language}")
+        hashes = verify_inputs(task, source / "fixtures")
+        model = "offline-mock" if mock else os.getenv("OPENAI_MODEL", "")
+        if not mock and (model != MODEL or not os.getenv("OPENAI_API_KEY")):
+            raise ValueError(f"Configure OPENAI_API_KEY and OPENAI_MODEL={MODEL} in .env")
+        request = mock_client if mock else openai_client(model, settings)
+        run_id = uuid.uuid4().hex
+        box = Sandbox(run_id, settings)
+        folder, workspace = state.paths(run_id)
+        meta = dict(run_id=run_id, task=task, language=language, model=model, mock=mock,
+                    settings=asdict(settings), rates=rates(), fixture_hashes=hashes,
+                    prompt_sha256=sha(prompt), created=now(), phase="running", termination="pending",
+                    valid=True)
+        folder.mkdir(mode=0o700)
+        state.write_json(folder / "run.json", meta)
+        state.write_json(state.RESULTS / "active.json", run_id)
+        print(f"Run: {run_id}", flush=True)
+        trace = Trace(folder / "trace.jsonl")
+        started = False
+        try:
+            workspace.mkdir(mode=0o700)
+            stage = workspace / "inputs"
+            shutil.copytree(source / "fixtures", stage)
+            verify_inputs(task, stage)
+            box.start({name: (stage / name).read_bytes() for name in hashes})
+            started = True
+            meta["image_id"] = box.image_id
+            state.write_json(folder / "run.json", meta)
+            meta["termination"] = run_loop(text, settings, request, box.shell, trace)
+            if meta["termination"] in {"sandbox_error", "harness_error"}:
+                meta["valid"] = False
+        except KeyboardInterrupt:
+            meta["termination"] = "interrupted"
+            trace.write("interrupted")
+        except Exception as exc:
+            meta.update(termination="setup_error" if not started else "harness_error", valid=False)
+            trace.write("error", error=type(exc).__name__,
+                        detail=str(exc) if isinstance(exc, IsolationError) else "See termination status")
+        finally:
+            try:
+                if started:
+                    snapshot = workspace / "snapshot"
+                    meta["rejected_artifacts"] = box.snapshot(snapshot)
+                    shutil.copytree(snapshot, folder / "artifacts")
+            except Exception as exc:
+                meta["valid"] = False
+                trace.write("archive_error", error=type(exc).__name__, detail=str(exc))
+            finally:
+                # If Docker is unavailable the running marker survives for explicit recovery.
+                state.write_json(folder / "run.json", meta)
+                box.remove()
+            meta["phase"] = "awaiting_evaluation"
+            state.write_json(folder / "run.json", meta)
+        print(f"Termination: {meta['termination']}" + ("" if meta["valid"] else " (invalid trial)"))
+        return 0 if meta["valid"] and meta["termination"] == "completed" else 1
+
+
+def main():
+    p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument("--task", required=True, choices=TASKS)
+    p.add_argument("--language", required=True, choices=LANGUAGES)
+    p.add_argument("--mock", action="store_true", help="Run the offline smoke conversation")
+    args = p.parse_args()
+    def interrupt(*_):
+        raise KeyboardInterrupt()
+    signal.signal(signal.SIGTERM, interrupt)
+    return launch(args.task, args.language, args.mock)
+
+
+if __name__ == "__main__":
+    raise SystemExit(state.cli(main))

@@ -1,4 +1,5 @@
 """Isolated Docker CLI with a quota-backed workspace and bounded, data-only export."""
+import hashlib
 import io
 import json
 import os
@@ -7,6 +8,7 @@ import selectors
 import subprocess
 import tarfile
 import time
+import unicodedata
 from pathlib import PurePosixPath
 
 from config import IMAGE, Settings
@@ -80,11 +82,10 @@ def unpack(raw, destination, budget):
             if path.is_absolute() or ".." in path.parts or not path.parts:
                 raise IsolationError("Unsafe archive path")
             target = destination.joinpath(*path.parts)
-            # Conservative portable names also avoid case/Unicode collisions on macOS.
-            if any(not re.fullmatch(r"[A-Za-z0-9_. -]{1,128}", p) for p in path.parts):
+            if any(len(p.encode("utf-8", "surrogateescape")) > 255 for p in path.parts):
                 rejected.append(item.name[:256])
                 continue
-            key = path.as_posix().casefold()
+            key = unicodedata.normalize("NFD", path.as_posix()).casefold()
             if key in seen:
                 raise IsolationError("Archive path collision")
             seen.add(key)
@@ -155,6 +156,9 @@ class Sandbox:
         docker("start", self.name)
         for name, data in fixtures.items():
             docker("exec", "-i", self.name, "sh", "-c", 'cat > "$1"', "seed", name, data=data)
+            copied = docker("exec", self.name, "sha256sum", "--", name).split()[0]
+            if copied.decode() != hashlib.sha256(data).hexdigest():
+                raise IsolationError("Container fixture hash mismatch")
 
     def shell(self, command, seconds):
         out, err, code, expired, clipped = bounded(

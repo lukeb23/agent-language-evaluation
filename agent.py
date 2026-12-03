@@ -83,14 +83,23 @@ def run_loop(prompt, settings, request, shell, trace):
     start = time.monotonic()
     started_at = now()
     deadline = start + settings.trial_seconds
-    tool_count = 0
-    final = None
 
-    def finish(status):
+    def finish(status, final=None):
         trace.write("termination", status=status, started_at=started_at, ended_at=now(),
                     elapsed_seconds=time.monotonic() - start, final_response=final)
         return status
 
+    try:
+        return interact(messages, settings, request, shell, trace, deadline, finish)
+    except KeyboardInterrupt:
+        return finish("interrupted")
+    except Exception as exc:
+        trace.write("error", error=type(exc).__name__)
+        return finish("harness_error")
+
+
+def interact(messages, settings, request, shell, trace, deadline, finish):
+    tool_count = 0
     while True:
         for attempt in range(settings.retries + 1):
             remaining = deadline - time.monotonic()
@@ -119,7 +128,7 @@ def run_loop(prompt, settings, request, shell, trace):
         calls = message.get("tool_calls", [])
         if not calls:
             final = message.get("content") or message.get("refusal")
-            return finish("completed" if reason == "stop" else f"model_{reason}")
+            return finish("completed" if reason == "stop" else f"model_{reason}", final)
         for call in calls:
             if tool_count >= settings.tool_calls:
                 return finish("tool_call_limit")
