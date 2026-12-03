@@ -1,34 +1,21 @@
-.
-├── AGENTS.md
-├── 590 Final Plan.pdf
-├── README.md
-├── .env                    # blank API key; never commit
-├── .env.example
-├── .gitignore
-├── requirements.txt
-├── Dockerfile              # isolated CLI execution environment
-├── agent.py                # model client and basic agent loop
-├── sandbox.py              # bounded shell execution
-├── config.py               # shared model and execution settings
-├── setup_tasks.py          # deterministic fixture/workspace creation
-├── run.py                  # launch one experimental trial
-├── evaluate.py             # manually grade one completed trial
-├── reset.py                # clear active workspace after grading
-├── tasks/
-│   ├── reconciliation/
-│   │   ├── fixtures/       # generated input files only
-│   │   └── prompts/
-│   │       ├── english.txt
-│   │       ├── chinese.txt
-│   │       ├── telugu.txt
-│   │       ├── python.txt
-│   │       └── lean.txt
-│   └── scheduling/
-│       ├── fixtures/
-│       └── prompts/        # same five filenames
-├── evals/
-│   ├── test_reconciliation.py
-│   └── test_scheduling.py
-├── tests/                  # harness and sandbox smoke tests
-├── workspaces/             # one active disposable workspace at a time
-└── results/                # private raw traces, archived artifacts and evaluation reports
+You are provided with three files in your working directory:
+- customers.csv: customer IDs and customer names.
+- transactions_2024.csv: transaction records from 2024.
+- transactions_2025.json: transaction records from 2025.
+
+customers.csv has the header customer_id,name. Both fields are strings. transactions_2024.csv has the header transaction_id,customer_id,amount_cents,status. transactions_2025.json is an array of objects with the same four field names. Transaction IDs and customer IDs are strings. amount_cents is a nonnegative integer in cents, written as decimal digits in the CSV and as a JSON integer in the JSON file. status is either completed or cancelled (lowercase strings). Records sharing a transaction ID have identical customer IDs, amounts and statuses.
+
+Consolidate the information from these three files into a single CSV file named summary.csv. The output columns must appear in this order:
+customer_id,name,total_spending,completed_transactions
+
+Requirements:
+1. Include every customer from customers.csv exactly once.
+2. Preserve each customer's original ID and name.
+3. Only include completed transactions when calculating spending and transaction counts.
+4. Exclude cancelled transactions.
+5. Treat records with the same transaction ID as duplicates, including duplicates across files. Count each completed transaction only once.
+6. Calculate each customer's total spending as the sum of their unique completed transaction amounts, expressed in integer cents.
+7. Calculate the number of unique completed transactions for each customer.
+8. For customers with no completed transactions, set both total spending and completed transaction count to zero.
+
+The order of customer rows does not matter. Save summary.csv in the working directory.

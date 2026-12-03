@@ -1,21 +1,24 @@
-You are provided with three files in your working directory:
-- customers.csv: customer IDs and customer names.
-- transactions_2024.csv: transaction records from 2024.
-- transactions_2025.json: transaction records from 2025.
+You are provided with three CSV files in your working directory:
 
-customers.csv has the header customer_id,name. Both fields are strings. transactions_2024.csv has the header transaction_id,customer_id,amount_cents,status. transactions_2025.json is an array of objects with the same four field names. Transaction IDs and customer IDs are strings. amount_cents is a nonnegative integer in cents, written as decimal digits in the CSV and as a JSON integer in the JSON file. status is either completed or cancelled (lowercase strings). Records sharing a transaction ID have identical customer IDs, amounts and statuses.
+- employees.csv: Contains the columns employee_id,is_supervisor. Each row represents an employee with a unique ID. The is_supervisor value is 1 if the employee is a qualified supervisor and 0 otherwise.
+- availability.csv: Contains the columns employee_id,shift_id. Each row indicates that the specified employee is available for the specified shift. If a pair is not present, the employee is unavailable for that shift.
+- shifts.csv: Contains the columns shift_id,day. Each row represents a required shift with a unique ID. The day is an integer from 1 (Monday) through 5 (Friday). Shifts do not overlap.
 
-Consolidate the information from these three files into a single CSV file named summary.csv. The output columns must appear in this order:
-customer_id,name,total_spending,completed_transactions
+Create a work schedule covering all required shifts in the five-day workweek. Save the schedule as schedule.csv in the working directory.
+
+The output must be a CSV file with the following header and column order:
+shift_id,employee_id
+
+Each subsequent row must represent one employee assigned to one shift.
 
 Requirements:
-1. Include every customer from customers.csv exactly once.
-2. Preserve each customer's original ID and name.
-3. Only include completed transactions when calculating spending and transaction counts.
-4. Exclude cancelled transactions.
-5. Treat records with the same transaction ID as duplicates, including duplicates across files. Count each completed transaction only once.
-6. Calculate each customer's total spending as the sum of their unique completed transaction amounts, expressed in integer cents.
-7. Calculate the number of unique completed transactions for each customer.
-8. For customers with no completed transactions, set both total spending and completed transaction count to zero.
+1. Cover every shift listed in shifts.csv.
+2. Assign exactly two distinct employees to each shift.
+3. Use only employee IDs and shift IDs present in the input files.
+4. Do not include duplicate employee/shift assignments.
+5. Assign employees only to shifts for which they are available.
+6. No employee may be assigned more than three shifts across the entire workweek.
+7. At least one of the two employees assigned to each shift must be a qualified supervisor.
+8. Distribute shifts as evenly as possible while satisfying all the preceding constraints. Define fairness as the sum of the squared number of assigned shifts for every employee in employees.csv, including employees assigned zero shifts. Minimize this sum across all feasible schedules.
 
-The order of customer rows does not matter. Save summary.csv in the working directory.
+Any schedule satisfying all constraints and achieving the minimum fairness score is acceptable. The order of output rows does not matter. Save schedule.csv in the working directory.
