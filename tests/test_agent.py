@@ -11,12 +11,12 @@ from config import Settings
 
 
 class LoopTests(unittest.TestCase):
-    def exercise(self, request, **overrides):
+    def exercise(self, request, *, require_uncached=False, **overrides):
         with tempfile.TemporaryDirectory() as tmp, patch.dict("os.environ", OPENAI_API_KEY="example-key"):
             path = Path(tmp) / "trace"
             result = dict(stdout="example-key", stderr="", exit_code=0, timed_out=False, truncated=False)
             status = run_loop("raw\r\n人\n", replace(Settings(), **overrides), request,
-                              lambda *_: result, Trace(path))
+                              lambda *_: result, Trace(path), require_uncached=require_uncached)
             raw = path.read_text()
             self.assertNotIn("example-key", raw)
             return status, [json.loads(line) for line in raw.splitlines()]
@@ -43,6 +43,20 @@ class LoopTests(unittest.TestCase):
         status, trace = self.exercise(lambda *_: mock_client([{"role": "user"}], 1), tool_calls=1)
         self.assertEqual(status, "tool_call_limit")
         self.assertEqual(sum(e["kind"] == "tool_call" for e in trace), 1)
+
+    def test_uncached_mode_requires_zero_reported_hits(self):
+        for details, expected in [
+            ({"cached_tokens": 0}, "completed"),
+            ({"cached_tokens": 5}, "cache_check_failed"),
+            ({"cached_tokens": 0, "cache_write_tokens": 5}, "cache_check_failed"),
+            ({}, "cache_check_failed"),
+        ]:
+            with self.subTest(details=details):
+                def request(messages, timeout):
+                    usage = {"prompt_tokens_details": details}
+                    return {"role": "assistant", "content": "done"}, "stop", usage, "offline"
+                status, _ = self.exercise(request, require_uncached=True)
+                self.assertEqual(status, expected)
 
     def test_sdk_request_and_usage_without_network(self):
         import httpx
@@ -86,7 +100,10 @@ class LoopTests(unittest.TestCase):
         def endpoint(request):
             self.assertEqual(str(request.url), f"{gateway}/openai/v1/chat/completions")
             self.assertEqual(request.headers["authorization"], "Bearer offline")
-            self.assertEqual(json.loads(request.content)["model"], MODEL)
+            payload = json.loads(request.content)
+            self.assertEqual(payload["model"], MODEL)
+            self.assertEqual(payload["prompt_cache_options"], {"mode": "explicit"})
+            self.assertEqual(payload["messages"], [{"role": "user", "content": "test"}])
             return httpx.Response(200, json={
                 "id": "offline", "object": "chat.completion", "created": 1, "model": MODEL,
                 "choices": [{"index": 0, "finish_reason": "stop",
@@ -97,9 +114,9 @@ class LoopTests(unittest.TestCase):
             with patch("config.ROOT", Path(tmp)):
                 settings = Settings.load()
             with httpx.Client(transport=httpx.MockTransport(endpoint)) as transport:
-                with patch("unc_provider.OpenAI", return_value=OpenAI(
-                        api_key="offline", base_url=f"{gateway}/openai/v1/",
-                        http_client=transport)):
-                    request = openai_client(MODEL, settings, endpoint=os.environ["OPENAI_ENDPOINT"])
+                with patch("unc_provider.OpenAI",
+                           side_effect=lambda **kwargs: OpenAI(http_client=transport, **kwargs)):
+                    request = openai_client(MODEL, settings, endpoint=os.environ["OPENAI_ENDPOINT"],
+                                            no_prompt_cache=True)
                     self.assertEqual(request([{"role": "user", "content": "test"}], 1)[1], "stop")
             self.assertIsNone(rates(gateway))

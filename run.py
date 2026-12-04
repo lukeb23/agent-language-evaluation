@@ -31,7 +31,7 @@ def rates(endpoint=None):
     raise ValueError("Set all three USD_PER_M rates to nonnegative finite amounts, or leave all blank")
 
 
-def launch(task, language, mock):
+def launch(task, language, mock, *, no_prompt_cache=False):
     with state.lock():
         previous = state.active_id()
         if previous:
@@ -49,11 +49,12 @@ def launch(task, language, mock):
         if not mock and (model != MODEL or not os.getenv("OPENAI_API_KEY")):
             raise ValueError(f"Configure OPENAI_API_KEY and OPENAI_MODEL={MODEL} in .env")
         request = mock_client if mock else openai_client(
-            model, settings, endpoint=endpoint, api_version=api_version)
+            model, settings, endpoint=endpoint, api_version=api_version, no_prompt_cache=no_prompt_cache)
         run_id = uuid.uuid4().hex
         box = Sandbox(run_id, settings)
         folder, workspace = state.paths(run_id)
         meta = dict(run_id=run_id, task=task, language=language, model=model, mock=mock,
+                    prompt_cache_disabled=no_prompt_cache and not mock,
                     endpoint=endpoint if not mock else None,
                     api_version=api_version if endpoint and not mock else None,
                     settings=asdict(settings), rates=rates(endpoint), fixture_hashes=hashes,
@@ -74,8 +75,9 @@ def launch(task, language, mock):
             started = True
             meta["image_id"] = box.image_id
             state.write_json(folder / "run.json", meta)
-            meta["termination"] = run_loop(text, settings, request, box.shell, trace)
-            if meta["termination"] in {"sandbox_error", "harness_error"}:
+            meta["termination"] = run_loop(
+                text, settings, request, box.shell, trace, require_uncached=no_prompt_cache and not mock)
+            if meta["termination"] in {"sandbox_error", "harness_error", "cache_check_failed"}:
                 meta["valid"] = False
         except KeyboardInterrupt:
             meta.update(termination="interrupted", valid=started)
@@ -108,11 +110,13 @@ def main():
     p.add_argument("--task", required=True, choices=TASKS)
     p.add_argument("--language", required=True, choices=LANGUAGES)
     p.add_argument("--mock", action="store_true", help="Run the offline smoke conversation")
+    p.add_argument("--no-prompt-cache", action="store_true",
+                   help="Disable API prompt caching and require a zero cached-token count")
     args = p.parse_args()
     def interrupt(*_):
         raise KeyboardInterrupt()
     signal.signal(signal.SIGTERM, interrupt)
-    return launch(args.task, args.language, args.mock)
+    return launch(args.task, args.language, args.mock, no_prompt_cache=args.no_prompt_cache)
 
 
 if __name__ == "__main__":

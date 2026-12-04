@@ -38,6 +38,18 @@ python reset.py --run-id <run_id>
 
 Replace `<run_id>` with the actual ID. Choose `reconciliation` or `scheduling` and one of `english`, `chinese`, `telugu`, `python`, or `lean`. For a credential-free rehearsal, add `--mock` to the run command. The mock lists the input filenames and finishes. Its model identifier is `offline-mock` and its report is marked `mock=true`. Keep mock rows out of experiment comparisons.
 
+## Run all 15 scheduling trials
+
+```bash
+.venv/bin/python run_scheduling_batch.py
+```
+
+Start with no active trial. The script runs three rounds, rotates the language order between rounds, and passes each new run ID to `evaluate.py` and `reset.py`. The 15 evaluated rows are appended to `results/summary.csv`. Each run's report, trace, and archived files are under `results/<run_id>/`. A model output that fails grading still counts as a trial. If a run cannot be evaluated or a step fails, the script stops so you can inspect that run. Reinvoking the script starts a new batch. The `--mock` flag runs the entire sequence offline and records mock results in the same locations.
+
+The live batch passes `--no-prompt-cache` to every trial. This requests explicit cache mode without any cache breakpoints, which disables prompt caching for the whole conversation. Each response must report zero cached input tokens. A positive cache count or unavailable cached-token count invalidates the trial and stops the batch. The same flag is available for individual runs. [Chat Completions cache options](https://developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create)
+
+## Read an individual evaluation
+
 The runner prints the ID and termination status. A nonzero exit can indicate a limit, API error, interruption, or isolation failure. A normally isolated trial with a timeout or API error can still be graded on its archived data. The report shows termination and correctness separately.
 
 The evaluator prints elapsed agent time, observed token counts, token cost when available, shell call and failure counts, ten individual outcomes, the score, and full-task success. Each check is worth one point. Scheduling fairness is scored only for feasible schedules. To add or replace notes before reset, run `python evaluate.py --run-id <run_id> --notes "your observation"`. Repeated evaluation uses the saved report and updates the same summary row.

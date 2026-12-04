@@ -55,17 +55,20 @@ def hard_timeout(seconds):
         signal.signal(signal.SIGALRM, previous)
 
 
-def openai_client(model, settings, *, endpoint=None, api_version=None):
+def openai_client(model, settings, *, endpoint=None, api_version=None, no_prompt_cache=False):
     if endpoint is None:
         client = OpenAI(api_key=os.environ["OPENAI_API_KEY"],
                         base_url="https://api.openai.com/v1", max_retries=0)
     else:
         client = UNCOpenAISettings.from_env(model=model).create_client()
 
+    cache_options = {"prompt_cache_options": {"mode": "explicit"}} if no_prompt_cache else {}
+
     def request(messages, timeout):
         response = client.chat.completions.create(
             model=model, messages=messages, tools=[TOOL], reasoning_effort=settings.reasoning,
-            max_completion_tokens=settings.completion_tokens, service_tier="default", store=False, timeout=timeout)
+            max_completion_tokens=settings.completion_tokens, service_tier="default", store=False,
+            timeout=timeout, **cache_options)
         choice = response.choices[0]
         message = choice.message.model_dump(include={"role", "content", "tool_calls", "refusal"},
                                             exclude_none=True)
@@ -84,7 +87,7 @@ def mock_client(messages, timeout):
     return {"role": "assistant", "content": "Offline smoke test complete."}, "stop", None, "offline-mock"
 
 
-def run_loop(prompt, settings, request, shell, trace):
+def run_loop(prompt, settings, request, shell, trace, *, require_uncached=False):
     messages = [{"role": "system", "content": SYSTEM}, {"role": "user", "content": prompt}]
     trace.write("initial", messages=messages, tools=[TOOL])
     start = time.monotonic()
@@ -97,7 +100,7 @@ def run_loop(prompt, settings, request, shell, trace):
         return status
 
     try:
-        return interact(messages, settings, request, shell, trace, deadline, finish)
+        return interact(messages, settings, request, shell, trace, deadline, finish, require_uncached)
     except KeyboardInterrupt:
         return finish("interrupted")
     except Exception as exc:
@@ -105,7 +108,7 @@ def run_loop(prompt, settings, request, shell, trace):
         return finish("harness_error")
 
 
-def interact(messages, settings, request, shell, trace, deadline, finish):
+def interact(messages, settings, request, shell, trace, deadline, finish, require_uncached):
     tool_count = 0
     while True:
         for attempt in range(settings.retries + 1):
@@ -133,6 +136,10 @@ def interact(messages, settings, request, shell, trace, deadline, finish):
                     return finish("api_error")
                 time.sleep(min(0.25, max(0, deadline - time.monotonic())))
         trace.write("api_response", message=message, finish_reason=reason, usage=usage, model=model)
+        if require_uncached:
+            details = (usage or {}).get("prompt_tokens_details") or {}
+            if details.get("cached_tokens") != 0 or details.get("cache_write_tokens", 0) != 0:
+                return finish("cache_check_failed")
         messages.append(message)
         if time.monotonic() >= deadline:
             return finish("trial_timeout")
