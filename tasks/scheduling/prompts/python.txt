@@ -1,7 +1,7 @@
 
 SCHEDULE_SPECIFICATION = {
     "task": {
-        "type": "constrained_optimization",
+        "type": "employee_scheduling",
         "description": "Create a work schedule covering all required shifts.",
         "working_directory": ".",
         "workweek": {
@@ -54,23 +54,11 @@ SCHEDULE_SPECIFICATION = {
             "primary_key": ["shift_id"],
         },
     },
-    "decision_variables": {
-        "assignment": {
-            "type": "binary",
-            "indices": {
-                "employee_id": "employees.employee_id",
-                "shift_id": "shifts.shift_id",
-            },
-            "value_meanings": {0: "not_assigned", 1: "assigned"},
-        },
-    },
+
     "derived_values": {
         "employee_shift_count": {
-            "group_by": "employee_id",
-            "domain": "employees.employee_id",
-            "aggregation": "sum",
-            "source": "assignment",
-            "over": "shifts.shift_id",
+            "definition": "number_of_shifts_assigned_to_employee",
+            "domain": "all_employees",
             "default": 0,
         },
     },
@@ -168,11 +156,7 @@ SCHEDULE_SPECIFICATION = {
         "format": "csv",
         "header_required": True,
         "columns": ["shift_id", "employee_id"],
-        "source": {
-            "name": "assigned_pairs",
-            "decision_variable": "assignment",
-            "include_when_value_equals": 1,
-        },
+        "source": "assigned_employee_shift_pairs",
         "row_semantics": "one_employee_assigned_to_one_shift",
         "row_order": "arbitrary",
         "additional_columns_allowed": False,

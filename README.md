@@ -19,8 +19,6 @@ The tests use the real container boundary, a mock SDK transport, and temporary h
 
 The working copy includes a private `.env`. On a fresh clone, create it once with `install -m 600 .env.example .env`. For UNC, put `OPENAI_ENDPOINT='https://azureaiapi.cloud.unc.edu'` on the first line and set `OPENAI_API_KEY` to the gateway key on the next line. The runner loads both before creating an OpenAI-compatible client, routes through `/openai/v1/`, and sends the key as a bearer `Authorization` header. It uses `OPENAI_MODEL` as the deployment name. `AZURE_OPENAI_ENDPOINT`, `AZURE_OPENAI_API_KEY`, and `AZURE_OPENAI_DEPLOYMENT` are accepted as higher-precedence aliases. The UNC deployment must be available under the configured name. [UNC provider configuration](https://github.com/ayushTheunc/AgenticAIProject)
 
-The verified API identifier is `OPENAI_MODEL=gpt-5.6-luna`. The runner uses Chat Completions with function calling, standard service tier, medium reasoning, and a completion-token limit. The account must have access to this model. A model-access error ends the trial and appears in the private trace. Account access requires separate verification by the researcher. [Model documentation](https://developers.openai.com/api/docs/models/gpt-5.6-luna) · [Chat Completions parameters](https://developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create)
-
 ## Prepare a condition
 
 Each task has a canonical `tasks/<task>/prompts/english.txt`. Insert the researcher-supplied versions into `chinese.txt`, `telugu.txt`, `python.txt`, and `lean.txt` beside it. All five files are read as raw UTF-8 instructions, including line endings. A missing or whitespace-only file stops the runner before the first model request.
