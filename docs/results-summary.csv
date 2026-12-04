@@ -1,0 +1,11 @@
+task,prompt,trials,full_successes,mean_checks_passed,median_elapsed_seconds,median_tool_calls,median_input_tokens,median_output_tokens,median_total_tokens
+reconciliation,english,33,33,10,4.73,4,3106,492,3620
+reconciliation,chinese,33,33,10,4.84,4,3346,473,3876
+reconciliation,telugu,33,33,10,4.95,4,5357,487,5857
+reconciliation,python,33,27,9.45,4.09,3,3889,415,4298
+reconciliation,lean,33,15,5.73,3.7,4,6005,215,6187
+scheduling,english,33,32,9.94,5.56,3,4044,547,4613
+scheduling,chinese,33,30,9.91,5.15,3,4440,508,4918
+scheduling,telugu,33,11,9,4.02,3,5070,218,5276
+scheduling,python,33,24,9.52,4.56,2,5406,455,5849
+scheduling,lean,33,10,7.36,4.32,5,7639,279,7918
