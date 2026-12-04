@@ -77,15 +77,15 @@ class LoopTests(unittest.TestCase):
 
     def test_unc_gateway_from_dotenv(self):
         import httpx
+        from openai import OpenAI
         from agent import openai_client
         from config import MODEL
         from run import rates
 
         gateway = "https://azureaiapi.cloud.unc.edu"
         def endpoint(request):
-            self.assertEqual(str(request.url),
-                             f"{gateway}/openai/deployments/{MODEL}/chat/completions?api-version=2024-10-21")
-            self.assertEqual(request.headers["api-key"], "offline")
+            self.assertEqual(str(request.url), f"{gateway}/openai/v1/chat/completions")
+            self.assertEqual(request.headers["authorization"], "Bearer offline")
             self.assertEqual(json.loads(request.content)["model"], MODEL)
             return httpx.Response(200, json={
                 "id": "offline", "object": "chat.completion", "created": 1, "model": MODEL,
@@ -93,11 +93,13 @@ class LoopTests(unittest.TestCase):
                              "message": {"role": "assistant", "content": "done"}}]})
 
         with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ, clear=True):
-            (Path(tmp) / ".env").write_text(f"OPENAI_ENDPOINT='{gateway}'\nOPENAI_API_KEY=offline\n")
+            (Path(tmp) / ".env").write_text(f"OPENAI_ENDPOINT='{gateway}'\nOPENAI_API_KEY=offline\nOPENAI_MODEL={MODEL}\n")
             with patch("config.ROOT", Path(tmp)):
                 settings = Settings.load()
             with httpx.Client(transport=httpx.MockTransport(endpoint)) as transport:
-                with patch("agent.DefaultHttpxClient", return_value=transport):
+                with patch("unc_provider.OpenAI", return_value=OpenAI(
+                        api_key="offline", base_url=f"{gateway}/openai/v1/",
+                        http_client=transport)):
                     request = openai_client(MODEL, settings, endpoint=os.environ["OPENAI_ENDPOINT"])
                     self.assertEqual(request([{"role": "user", "content": "test"}], 1)[1], "stop")
             self.assertIsNone(rates(gateway))

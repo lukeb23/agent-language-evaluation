@@ -37,7 +37,7 @@ def launch(task, language, mock):
         if previous:
             raise ValueError(f"Reset the active run first: {previous}")
         settings = Settings.load()
-        endpoint = os.getenv("OPENAI_ENDPOINT")
+        endpoint = os.getenv("AZURE_OPENAI_ENDPOINT", os.getenv("OPENAI_ENDPOINT"))
         api_version = os.getenv("OPENAI_API_VERSION", AZURE_API_VERSION)
         source = ROOT / "tasks" / task
         prompt = (source / "prompts" / f"{language}.txt").read_bytes()

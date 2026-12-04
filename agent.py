@@ -5,12 +5,9 @@ import signal
 import time
 from contextlib import contextmanager
 from datetime import datetime, timezone
-from urllib.parse import urlsplit
+from openai import APIConnectionError, APIError, APIStatusError, APITimeoutError, OpenAI
 
-from openai import (APIConnectionError, APIError, APIStatusError, APITimeoutError,
-                    AzureOpenAI, DefaultHttpxClient, OpenAI)
-
-from config import AZURE_API_VERSION
+from unc_provider import UNCOpenAISettings
 
 SYSTEM = ("Your working directory contains the task's input files. Use run_shell to run "
           "commands in this directory and save the requested output here. Give a final "
@@ -58,18 +55,12 @@ def hard_timeout(seconds):
         signal.signal(signal.SIGALRM, previous)
 
 
-def openai_client(model, settings, *, endpoint=None, api_version=AZURE_API_VERSION):
+def openai_client(model, settings, *, endpoint=None, api_version=None):
     if endpoint is None:
-        client = OpenAI(base_url="https://api.openai.com/v1",
-                        api_key=os.environ["OPENAI_API_KEY"], max_retries=0)
+        client = OpenAI(api_key=os.environ["OPENAI_API_KEY"],
+                        base_url="https://api.openai.com/v1", max_retries=0)
     else:
-        url = urlsplit(endpoint)
-        if (url.scheme != "https" or not url.hostname or url.username is not None
-                or url.password is not None or url.query or url.fragment):
-            raise ValueError("OPENAI_ENDPOINT must be an HTTPS Azure endpoint URL")
-        client = AzureOpenAI(azure_endpoint=endpoint, api_version=api_version,
-                             api_key=os.environ["OPENAI_API_KEY"], max_retries=0,
-                             http_client=DefaultHttpxClient(follow_redirects=False))
+        client = UNCOpenAISettings.from_env(model=model).create_client()
 
     def request(messages, timeout):
         response = client.chat.completions.create(
